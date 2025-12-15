@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>모바일 테트리스 게임 (수정판)</title>
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+            font-family: Arial, sans-serif;
+            touch-action: manipulation;
+        }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            border: 4px solid #333;
+            background-color: #111;
+            touch-action: none;
+        }
+        #controls {
+            margin-top: 15px;
+            display: flex;
+            justify-content: space-around;
+            width: 300px;
+        }
+        button {
+            padding: 15px;
+            font-size: 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            width: 60px;
+        }
+        #score {
+            margin-top: 10px;
+            font-size: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="tetris" width="300" height="600"></canvas>
+        <div id="controls">
+            <button id="left">◀</button>
+            <button id="rotate">↻</button>
+            <button id="right">▶</button>
+            <button id="down">▼</button>
+        </div>
+        <div id="score">Score: 0</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        const ROW = 20;
+        const COL = 10;
+        const SQ = 30;
+        const VACANT = "WHITE";
+
+        function drawSquare(x, y, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * SQ, y * SQ, SQ, SQ);
+            ctx.strokeStyle = "#000";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x * SQ, y * SQ, SQ, SQ);
+        }
+
+        let board = [];
+        for (let r = 0; r < ROW; r++) {
+            board[r] = [];
+            for (let c = 0; c < COL; c++) {
+                board[r][c] = VACANT;
+            }
+        }
+
+        function drawBoard() {
+            for (let r = 0; r < ROW; r++) {
+                for (let c = 0; c < COL; c++) {
+                    drawSquare(c, r, board[r][c]);
+                }
+            }
+        }
+
+        const COLORS = [
+            null,
+            '#FF0D72', // I
+            '#0DC2FF', // O
+            '#0DFF72', // T
+            '#F538FF', // S
+            '#FF8E0D', // Z
+            '#FFE138', // J
+            '#3877FF'  // L
+        ];
+
+        // 모든 피스 회전 모양을 정확히 정의 (이전 버그 수정)
+        const PIECES = [
+            null,
+            [ // I
+                [[1,1,1,1]],
+                [[1],[1],[1],[1]]
+            ],
+            [ // O
+                [[1,1],[1,1]]
+            ],
+            [ // T
+                [[0,1,0],[1,1,1]],
+                [[1,0],[1,1],[1,0]],
+                [[1,1,1],[0,1,0]],
+                [[0,1],[1,1],[0,1]]
+            ],
+            [ // S
+                [[0,1,1],[1,1,0]],
+                [[1,0],[1,1],[0,1]]
+            ],
+            [ // Z
+                [[1,1,0],[0,1,1]],
+                [[0,1],[1,1],[1,0]]
+            ],
+            [ // J
+                [[1,0,0],[1,1,1]],
+                [[1,1],[1,0],[1,0]],
+                [[1,1,1],[0,0,1]],
+                [[0,1],[0,1],[1,1]]
+            ],
+            [ // L
+                [[0,0,1],[1,1,1]],
+                [[1,0],[1,0],[1,1]],
+                [[1,1,1],[1,0,0]],
+                [[1,1],[0,1],[0,1]]
+            ]
+        ];
+
+        function randomPiece() {
+            let r = Math.floor(Math.random() * 7) + 1;
+            return new Piece(PIECES[r], COLORS[r]);
+        }
+
+        class Piece {
+            constructor(tetromino, color) {
+                this.tetromino = tetromino;
+                this.color = color;
+                this.n = 0;
+                this.active = this.tetromino[this.n];
+                this.x = 3;
+                this.y = -2; // 위에서 시작
+            }
+
+            draw() {
+                this.fill(this.color);
+            }
+
+            unDraw() {
+                this.fill(VACANT);
+            }
+
+            fill(color) {
+                for (let r = 0; r < this.active.length; r++) {
+                    for (let c = 0; c < this.active[r].length; c++) {
+                        if (this.active[r][c]) {
+                            const drawY = this.y + r;
+                            if (drawY >= 0) { // 화면 안쪽만 그리기
+                                drawSquare(this.x + c, drawY, color);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ... (moveDown, moveLeft, moveRight, rotate, collision, lock 함수는 이전과 동일하게 유지)
+            // (공간상 생략했지만 아래 전체 코드에 포함됨)
+
+            moveDown() {
+                if (!this.collision(0, 1, this.active)) {
+                    this.unDraw();
+                    this.y++;
+                    this.draw();
+                } else {
+                    this.lock();
+                    p = randomPiece();
+                }
+            }
+
+            moveLeft() {
+                if (!this.collision(-1, 0, this.active)) {
+                    this.unDraw();
+                    this.x--;
+                    this.draw();
+                }
+            }
+
+            moveRight() {
+                if (!this.collision(1, 0, this.active)) {
+                    this.unDraw();
+                    this.x++;
+                    this.draw();
+                }
+            }
+
+            rotate() {
+                let next = this.tetromino[(this.n + 1) % this.tetromino.length];
+                let kick = 0;
+                if (this.collision(0, 0, next)) {
+                    kick = this.x > COL / 2 ? -1 : 1;
+                }
+                if (!this.collision(kick, 0, next)) {
+                    this.unDraw();
+                    this.x += kick;
+                    this.n = (this.n + 1) % this.tetromino.length;
+                    this.active = next;
+                    this.draw();
+                }
+            }
+
+            collision(x, y, piece) {
+                for (let r = 0; r < piece.length; r++) {
+                    for (let c = 0; c < piece[r].length; c++) {
+                        if (!piece[r][c]) continue;
+                        let newX = this.x + c + x;
+                        let newY = this.y + r + y;
+                        if (newX < 0 || newX >= COL || newY >= ROW) return true;
+                        if (newY < 0) continue;
+                        if (board[newY][newX] !== VACANT) return true;
+                    }
+                }
+                return false;
+            }
+
+            lock() {
+                for (let r = 0; r < this.active.length; r++) {
+                    for (let c = 0; c < this.active[r].length; c++) {
+                        if (!this.active[r][c]) continue;
+                        if (this.y + r < 0) {
+                            alert("Game Over! Score: " + score);
+                            gameOver = true;
+                            return;
+                        }
+                        board[this.y + r][this.x + c] = this.color;
+                    }
+                }
+
+                // 라인 클리어
+                for (let r = ROW - 1; r >= 0; r--) {
+                    let full = true;
+                    for (let c = 0; c < COL; c++) {
+                        if (board[r][c] === VACANT) full = false;
+                    }
+                    if (full) {
+                        board.splice(r, 1);
+                        board.unshift(new Array(COL).fill(VACANT));
+                        score += 100;
+                        r++; // 다시 체크
+                    }
+                }
+                drawBoard();
+                scoreElement.innerHTML = "Score: " + score;
+            }
+        }
+
+        let p = randomPiece();
+        let score = 0;
+        let gameOver = false;
+
+        // 주요 수정: 전체 화면을 매 프레임마다 다시 그리기
+        function update() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBoard();
+            p.draw();
+
+            if (!gameOver) {
+                requestAnimationFrame(update);
+            }
+        }
+
+        // 자동 낙하
+        let dropCounter = 0;
+        let dropInterval = 1000;
+        let lastTime = 0;
+
+        function drop(time = 0) {
+            const delta = time - lastTime;
+            lastTime = time;
+            dropCounter += delta;
+            if (dropCounter > dropInterval) {
+                p.moveDown();
+                dropCounter = 0;
+            }
+            if (!gameOver) requestAnimationFrame(drop);
+        }
+
+        update();
+        drop();
+
+        // 컨트롤
+        document.addEventListener('keydown', e => {
+            if (gameOver) return;
+            if (e.key === 'ArrowLeft') p.moveLeft();
+            if (e.key === 'ArrowRight') p.moveRight();
+            if (e.key === 'ArrowDown') p.moveDown();
+            if (e.key === 'ArrowUp') p.rotate();
+        });
+
+        document.getElementById('left').onclick = () => p.moveLeft();
+        document.getElementById('right').onclick = () => p.moveRight();
+        document.getElementById('down').onclick = () => p.moveDown();
+        document.getElementById('rotate').onclick = () => p.rotate();
+
+        // 스와이프
+        let startX, startY;
+        canvas.addEventListener('touchstart', e => {
+            e.preventDefault();
+            startX = e.touches[0].clientX;
+            startY = e.touches[0].clientY;
+        });
+        canvas.addEventListener('touchend', e => {
+            e.preventDefault();
+            if (!startX || !startY) return;
+            let endX = e.changedTouches[0].clientX;
+            let endY = e.changedTouches[0].clientY;
+            let dx = endX - startX;
+            let dy = endY - startY;
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx > 0) p.moveRight(); else p.moveLeft();
+            } else {
+                if (dy > 0) p.moveDown(); else p.rotate();
+            }
+            startX = null;
+            startY = null;
+        });
+    </script>
+</body>
+</html>
